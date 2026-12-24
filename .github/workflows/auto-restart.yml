@@ -1,0 +1,48 @@
+
+name: YouTube LIVE Auto Recovery
+
+on:
+  workflow_run:
+    workflows:
+      - "YouTube Shorts LIVE"
+    types:
+      - completed
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  recover:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check and restart
+        env:
+          GH_TOKEN: ${{ secrets.ACTIONS_RESTART_TOKEN }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          STARTED_AT: ${{ github.event.workflow_run.run_started_at }}
+          UPDATED_AT: ${{ github.event.workflow_run.updated_at }}
+
+        run: |
+          if [ "$ATTEMPT" -ge 3 ]; then
+            echo "Maximum attempts reached."
+            exit 0
+          fi
+
+          START=$(date -d "$STARTED_AT" +%s)
+          END=$(date -d "$UPDATED_AT" +%s)
+          DURATION=$((END - START))
+
+          if [ "$DURATION" -ge 34500 ]; then
+            echo "Runtime limit reached."
+            echo "Automatic retry skipped."
+            exit 0
+          fi
+
+          gh run rerun "$RUN_ID" \
+            --repo "$GITHUB_REPOSITORY"
+
+          echo "Retry requested."
