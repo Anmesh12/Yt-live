@@ -9,6 +9,9 @@ on:
         required: true
         type: string
 
+permissions:
+  contents: read
+
 jobs:
   stream:
     runs-on: ubuntu-latest
@@ -18,7 +21,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg python3-pip
+          sudo apt-get install -y ffmpeg
           pip install -U yt-dlp --break-system-packages
 
       - name: Extract video URL
@@ -36,19 +39,19 @@ jobs:
             -g "$VIDEO_URL")
 
           if [ -z "$MEDIA_URL" ]; then
-            echo "Could not extract video"
+            echo "Video extraction failed"
             exit 1
           fi
 
           echo "::add-mask::$MEDIA_URL"
           echo "MEDIA_URL=$MEDIA_URL" >> "$GITHUB_ENV"
 
-      - name: Start YouTube LIVE
+      - name: Start horizontal LIVE
         env:
           STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
         run: |
           if [ -z "$STREAM_KEY" ]; then
-            echo "Missing YouTube stream key"
+            echo "Missing stream key"
             exit 1
           fi
 
@@ -57,7 +60,7 @@ jobs:
             -re \
             -stream_loop -1 \
             -i "$MEDIA_URL" \
-            -vf "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2,setsar=1" \
+            -vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1" \
             -c:v libx264 \
             -preset ultrafast \
             -b:v 2500k \
