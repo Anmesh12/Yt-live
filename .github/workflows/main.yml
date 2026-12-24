@@ -1,11 +1,11 @@
 
-name: YouTube Shorts LIVE
+name: YouTube Horizontal LIVE
 
 on:
   workflow_dispatch:
     inputs:
       video_url:
-        description: "YouTube video URL"
+        description: "Google Drive video sharing link"
         required: true
         type: string
 
@@ -21,37 +21,35 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
-          pip install -U yt-dlp --break-system-packages
+          sudo apt-get install -y ffmpeg curl
 
-      - name: Extract video URL
+      - name: Download Google Drive video
         env:
           VIDEO_URL: ${{ inputs.video_url }}
         run: |
-          if [[ ! "$VIDEO_URL" =~ ^https://(www\.)?(youtube\.com|youtu\.be)/ ]]; then
-            echo "Invalid YouTube URL"
+          FILE_ID=$(echo "$VIDEO_URL" | \
+            sed -n 's#.*\/d\/\([^/]*\).*#\1#p')
+
+          if [ -z "$FILE_ID" ]; then
+            echo "Invalid Google Drive link"
             exit 1
           fi
 
-          MEDIA_URL=$(yt-dlp \
-            --no-playlist \
-            -f "best[ext=mp4]/best" \
-            -g "$VIDEO_URL")
+          curl -L \
+            "https://drive.google.com/uc?export=download&id=$FILE_ID" \
+            -o video.mp4
 
-          if [ -z "$MEDIA_URL" ]; then
-            echo "Video extraction failed"
+          if ! ffprobe -v error video.mp4; then
+            echo "Download failed. Check sharing permissions."
             exit 1
           fi
-
-          echo "::add-mask::$MEDIA_URL"
-          echo "MEDIA_URL=$MEDIA_URL" >> "$GITHUB_ENV"
 
       - name: Start horizontal LIVE
         env:
           STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
         run: |
           if [ -z "$STREAM_KEY" ]; then
-            echo "Missing stream key"
+            echo "Missing YouTube stream key"
             exit 1
           fi
 
@@ -59,7 +57,7 @@ jobs:
             -hide_banner \
             -re \
             -stream_loop -1 \
-            -i "$MEDIA_URL" \
+            -i video.mp4 \
             -vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1" \
             -c:v libx264 \
             -preset ultrafast \
